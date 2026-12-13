@@ -45,14 +45,36 @@ def _headers() -> dict:
 
 
 def _post_with_retry(url: str, payload: dict) -> dict:
-    """POSTs to a Voyage endpoint, retrying only on 429 (rate limit) with
-    backoff - honors the response's Retry-After header if present, otherwise
-    doubles a base delay each attempt. Any other error status (401/403/5xx/
-    etc.) raises immediately via raise_for_status(), same as before - only
-    rate limits get retried, nothing is silently swallowed.
+    """POSTs to a Voyage endpoint, retrying on 429 (rate limit) and on network
+    timeouts with backoff - honors the response's Retry-After header if
+    present, otherwise doubles a base delay each attempt. Any other error
+    status (401/403/5xx/etc.) raises immediately via raise_for_status(), same
+    as before - nothing is silently swallowed.
+
+    Why timeouts are retried too: when a throttled account is pushed hard,
+    Voyage sometimes just stops answering instead of returning a tidy 429, so
+    the call dies on a read timeout. That is the same "slow down" message
+    wearing a different hat, and it used to crash a whole ingest or eval run
+    minutes from the end. Retrying it changes no results - a retried call
+    returns the same embedding the first one would have.
     """
     for retry_num in range(MAX_RETRIES + 1):  # first attempt + up to MAX_RETRIES retries
-        response = requests.post(url, headers=_headers(), json=payload, timeout=REQUEST_TIMEOUT)
+        try:
+            response = requests.post(url, headers=_headers(), json=payload, timeout=REQUEST_TIMEOUT)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as error:
+            # A dropped or timed-out connection: wait and try again, exactly
+            # like a 429. Give up once we're out of retries so a genuinely
+            # unreachable API still surfaces as an error instead of hanging.
+            if retry_num == MAX_RETRIES:
+                raise RuntimeError(
+                    f"Voyage API unreachable after {MAX_RETRIES} retries ({url}): {error}"
+                ) from error
+            wait_seconds = min(BASE_BACKOFF_SECONDS * (2 ** retry_num), MAX_BACKOFF_SECONDS)
+            print(f"  network timeout, backing off {wait_seconds:.0f}s "
+                  f"(retry {retry_num + 1}/{MAX_RETRIES})")
+            time.sleep(wait_seconds)
+            continue
+
         if response.status_code != 429:
             response.raise_for_status()
             return response.json()
