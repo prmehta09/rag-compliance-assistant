@@ -43,9 +43,11 @@ can't verify one is current from the repo alone.
 
 ## Results
 
-Retrieval quality is measured against a hand-curated, 19-question gold set spanning both GDPR
-and HIPAA (`eval/gold_retrieval.json`), comparing plain embedding retrieval against the full
-re-ranked pipeline.
+Retrieval quality is measured against a gold set in `eval/gold_retrieval.json`, comparing plain
+embedding retrieval against the full re-ranked pipeline. The table below is the 19 hand-curated
+GDPR/HIPAA questions, kept as the project's like-for-like benchmark. (The gold set now also holds
+10 PIPL questions - see "China's PIPL" below for those numbers and for what adding PIPL did to
+these ones.)
 
 | | Hit Rate@5 | MRR |
 |---|---|---|
@@ -95,8 +97,47 @@ venv\Scripts\python.exe src\audit.py data\documents_to_check\<policy>.md --pipl 
 **Limitation:** the translation is unofficial; only the Chinese text is legally binding. See
 `data/rulebooks/pipl/README.md`.
 
-TODO: add the PIPL Hit Rate@5 here after the first run. Re-run the full `eval_retrieval.py` too:
-adding PIPL to the database can change the GDPR/HIPAA numbers above.
+### PIPL retrieval results
+
+The 10 PIPL questions (ids 20-29), scored with `--law PIPL`:
+
+| | Hit Rate@5 | MRR |
+|---|---|---|
+| Baseline (embedding only) | 100.0% | 0.950 |
+| Full pipeline (+ re-ranking) | 100.0% | 0.950 |
+
+Every PIPL question retrieves its expected article, 9 of 10 at rank 1. **Read this as a weak
+result, not a triumph.** A perfect score on a brand-new subset usually means the questions are
+too easy, and these were drafted alongside the checkpoints they test, so they share vocabulary
+with the articles they expect ("store personal information collected in China inside China" is
+close to Art. 40's own wording). Re-ranking changed nothing at all here - it had no mistakes left
+to fix, which on a genuinely hard subset would not happen. These 10 questions need hardening
+(paraphrasing away from the statute's wording, and adding near-miss pairs) before the number
+means much.
+
+### What adding PIPL did to the GDPR/HIPAA numbers
+
+Adding 74 PIPL articles to the same collection gives every GDPR/HIPAA question ~74 more rules to
+be confused by, so the original benchmark was re-measured on the same 19 questions:
+
+| GDPR/HIPAA only (19 questions) | Hit Rate@5 | MRR |
+|---|---|---|
+| Baseline, before PIPL | 84.2% | 0.689 |
+| Baseline, after PIPL | 84.2% | 0.662 |
+| Re-ranked, before PIPL | 89.5% | 0.820 |
+| Re-ranked, after PIPL | 89.5% | 0.803 |
+
+**Hit Rate@5 is unchanged, exactly.** The same 17 of 19 questions are answered and the same two
+fail (the `Art. 44 GDPR` and `§ 164.308` cases documented above) - no GDPR/HIPAA question that
+used to be found is now lost. MRR slips by 0.017, which is one question moving from rank 1 to
+rank 2: *"How long is a company allowed to keep my personal data?"*, where a PIPL retention
+article now edges out the GDPR one. That is the honest cost of sharing one vector database
+between three laws, and it is why the audit checkpoints filter by law (`DEFAULT_LAWS`) rather
+than relying on retrieval alone to stay in the right rulebook.
+
+The headline 29-question figures (89.7% / 0.761 baseline, 93.1% / 0.853 re-ranked) are *higher*
+than the old 19-question ones, but that is an artifact of averaging in 10 easy questions - not
+evidence that retrieval improved. The 19-question comparison above is the one to trust.
 
 ## Setup
 

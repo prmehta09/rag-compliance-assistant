@@ -29,6 +29,15 @@ SOURCE_URL = (
     "https://digichina.stanford.edu/work/"
     "translation-personal-information-protection-law-of-the-peoples-republic-of-china-effective-nov-1-2021/"
 )
+# The same article, served by the site's WordPress REST API. The page itself
+# advertises this address in its HTML <link rel="alternate" type="application/json">
+# header. We prefer it because asking for the plain page currently makes the
+# server dribble out a few KB and then drop the connection, while the API
+# returns the whole article in ~2 seconds - it skips rendering the page theme
+# and just hands back the article body. Same server, same text, less work.
+SOURCE_API_URL = "https://digichina.stanford.edu/wp-json/wp/v2/news/1508"
+HTTP_TIMEOUT = 60
+
 OUT_DIR = Path("data/rulebooks/pipl")
 EXPECTED_ARTICLES = 74  # PIPL has 74 articles in 8 chapters
 
@@ -134,16 +143,51 @@ def article_to_markdown(article: dict) -> str:
     )
 
 
+def fetch_from_api() -> str:
+    """Download the article through the site's WordPress REST API.
+
+    The reply is JSON; the article's HTML sits in content.rendered, which we
+    hand back so the parser below sees the same kind of HTML either way.
+    """
+    print(f"Downloading {SOURCE_API_URL} ...")
+    response = requests.get(SOURCE_API_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=HTTP_TIMEOUT)
+    response.raise_for_status()
+    return response.json()["content"]["rendered"]
+
+
+def fetch_from_page() -> str:
+    """Download the normal web page (the fallback if the API ever moves)."""
+    print(f"Downloading {SOURCE_URL} ...")
+    response = requests.get(SOURCE_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=HTTP_TIMEOUT)
+    response.raise_for_status()
+    return response.text
+
+
 def load_html(argv: list[str]) -> str:
-    """Read a saved page if --html was given, otherwise download it."""
+    """Get the article's HTML: from a saved file, the API, or the page itself.
+
+    Order matters. A file passed with --html always wins. Otherwise we try the
+    REST API first because the plain page is unreliable (see SOURCE_API_URL),
+    and only fall back to the page if the API fails - so the script still works
+    if either one of the two routes is down, rather than neither.
+    """
     if "--html" in argv:
         path = Path(argv[argv.index("--html") + 1])
         print(f"Reading saved page from {path}...")
         return path.read_text(encoding="utf-8", errors="ignore")
-    print(f"Downloading {SOURCE_URL}...")
-    response = requests.get(SOURCE_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=60)
-    response.raise_for_status()
-    return response.text
+
+    try:
+        return fetch_from_api()
+    except Exception as error:  # network error, timeout, or unexpected JSON
+        print(f"  API route failed ({type(error).__name__}: {error}).")
+        print("  Falling back to the full web page - this one is often very slow.")
+
+    try:
+        return fetch_from_page()
+    except Exception as error:
+        sys.exit(f"Could not download PIPL ({type(error).__name__}: {error}).\n"
+                 f"Open {SOURCE_URL} in your browser, save it as HTML, and run again "
+                 f"with --html <saved file>.")
 
 
 def main():
