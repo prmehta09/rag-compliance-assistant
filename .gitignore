@@ -29,3 +29,8 @@ data/rulebooks/gdpr/*
 !data/rulebooks/gdpr/README.md
 data/rulebooks/hipaa/*
 !data/rulebooks/hipaa/README.md
+# PIPL translation is (c) Stanford DigiChina with no reuse licence: keep it local.
+# Download it with scripts/fetch_pipl.py.
+!data/rulebooks/pipl/
+data/rulebooks/pipl/*
+!data/rulebooks/pipl/README.md

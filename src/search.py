@@ -77,7 +77,8 @@ def rerank_candidates(question: str, candidates: list[dict], top_k: int) -> list
     return reranked
 
 
-def query_rulebooks(collection, question: str, top_k: int = TOP_K, rerank: bool = False) -> list[dict]:
+def query_rulebooks(collection, question: str, top_k: int = TOP_K, rerank: bool = False,
+                    laws: list[str] | None = None) -> list[dict]:
     """Find the top_k best-matching rule chunks for a question.
 
     Without rerank: a single fast embedding-based lookup, top_k results.
@@ -85,10 +86,15 @@ def query_rulebooks(collection, question: str, top_k: int = TOP_K, rerank: bool 
     search first, then have Voyage's re-ranker re-score and re-order just
     that pool down to top_k - a "wide net, then sharp filter" two-stage
     design. Both stages are Voyage API calls now (see voyage_client.py).
+
+    `laws` optionally limits the search to some rulebooks, e.g. ["PIPL"] or
+    ["GDPR", "HIPAA"]. Leave it as None to search every law in the database.
     """
     n_results = CANDIDATE_POOL_SIZE if rerank else top_k
     query_embedding = embed_texts([question], input_type="query")[0]
-    results = collection.query(query_embeddings=[query_embedding], n_results=n_results)
+    # Chroma's "where" filter keeps only chunks whose metadata "law" is in the list.
+    where = {"law": {"$in": laws}} if laws else None
+    results = collection.query(query_embeddings=[query_embedding], n_results=n_results, where=where)
     candidates = [
         {
             "citation": meta["citation"],

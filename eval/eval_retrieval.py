@@ -110,9 +110,22 @@ def print_comparison(baseline: list[dict], reranked: list[dict], k: int) -> None
     print("-" * 70)
 
 
+def parse_law_filter(argv: list[str]) -> str | None:
+    """Optional "--law PIPL" (or GDPR/HIPAA) to score only that law's questions.
+    Retrieval still searches the WHOLE database, so a PIPL question that wrongly
+    pulls up a GDPR article counts as a miss - the realistic test."""
+    if "--law" in argv:
+        return argv[argv.index("--law") + 1].upper()
+    return None
+
+
 def main():
     print(f"Loading gold standard questions from {GOLD_SET_PATH}...")
     gold_set = load_gold_set()
+    law_filter = parse_law_filter(sys.argv[1:])
+    if law_filter:
+        gold_set = [q for q in gold_set if q["law"] == law_filter]
+        print(f"Only scoring {law_filter} questions (--law {law_filter}).")
     print(f"Loaded {len(gold_set)} questions.\n")
 
     print("Connecting to Chroma...")

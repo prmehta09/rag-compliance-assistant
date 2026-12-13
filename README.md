@@ -76,6 +76,28 @@ statistically significant — a ~5pp swing is roughly one question's worth of di
   safeguards) instead — a genuine confusion between two related but distinct HIPAA safeguard
   categories.
 
+## China's PIPL (new)
+
+Veritas can also audit a privacy policy against China's Personal Information Protection Law
+(PIPL), using Stanford DigiChina's English translation. Its 10 PIPL checkpoints cover the rules
+that differ most from GDPR: sending data outside China, storing data inside China, separate
+consent for sharing and for sensitive data, children under 14, deceased users, legal grounds
+and automated pricing. PIPL checkpoints search only the PIPL rulebook, and the original
+GDPR/HIPAA checkpoints search only GDPR and HIPAA, so the two audits never mix.
+
+```
+venv\Scripts\python.exe scripts\fetch_pipl.py          # download PIPL, one file per article
+venv\Scripts\python.exe src\ingest.py                  # rebuild the database with PIPL added
+venv\Scripts\python.exe eval\eval_retrieval.py --law PIPL   # score the 10 PIPL questions
+venv\Scripts\python.exe src\audit.py data\documents_to_check\<policy>.md --pipl --verify --rerank
+```
+
+**Limitation:** the translation is unofficial; only the Chinese text is legally binding. See
+`data/rulebooks/pipl/README.md`.
+
+TODO: add the PIPL Hit Rate@5 here after the first run. Re-run the full `eval_retrieval.py` too:
+adding PIPL to the database can change the GDPR/HIPAA numbers above.
+
 ## Setup
 
 ```

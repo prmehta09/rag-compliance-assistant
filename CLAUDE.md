@@ -96,6 +96,12 @@ Unsupported are called out under "Needs Human Review" at the top of the report:
 venv\Scripts\python.exe src\audit.py data\documents_to_check\github_privacy_policy.md --verify
 ```
 
+Add `--pipl` to audit against China's PIPL instead (uses `PIPL_CHECKPOINTS` in `src/audit.py`,
+which search only the PIPL rulebook; the report is saved as `<document>_pipl_audit.md`). Run
+`scripts\fetch_pipl.py` and `src\ingest.py` first. The normal checkpoints search only GDPR and
+HIPAA (`DEFAULT_LAWS`), so adding PIPL to the database doesn't change GDPR/HIPAA audits.
+`query_rulebooks(..., laws=[...])` in `src/search.py` is what limits a search to some laws.
+
 Add `--rerank` too to have `audit.py` retrieve rules using the cross-encoder re-ranked retrieval
 (recommended - it's the retrieval mode we proved is more accurate):
 
@@ -112,6 +118,9 @@ breakdown showing which questions were fixed, improved, worsened, or unaffected 
 ```
 venv\Scripts\python.exe eval\eval_retrieval.py
 ```
+
+Add `--law PIPL` (or `GDPR`/`HIPAA`) to score only that law's questions. Retrieval still searches
+the whole database, so a PIPL question that pulls up a GDPR article counts as a miss.
 
 Evaluate the self-verification feature across all 4 sample documents at once (makes real Claude
 API calls - documents x checkpoints x 2 calls each; see the cost estimate printed before running
@@ -164,6 +173,10 @@ No test suite exists yet.
      (`hnsw:space: "cosine"`) so similarity scoring is exact regardless of whether Voyage's
      vectors happen to be unit-length, so a later retrieval step can look up the best-matching
      rule and cite exactly where it came from.
+- `data/rulebooks/pipl/` — China's PIPL, one file per article (`art_NN.md`), from Stanford
+  DigiChina's unofficial English translation. Not committed (no reuse licence); created locally
+  by `scripts/fetch_pipl.py`, which downloads the page (or reads a saved copy with `--html`) and
+  splits it into articles. `ingest.py` skips any rulebook folder that doesn't exist yet.
 - `./chroma_db/` — the persisted vector database. Ignored by git (regenerable by re-running
   `ingest.py`); don't hand-edit it. **Switching embedding models requires a full re-ingest** -
   vectors from different models aren't comparable, even at the same dimension.

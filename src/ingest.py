@@ -1,4 +1,4 @@
-"""Reads the GDPR/HIPAA rulebook files, splits them into chunks, embeds them via
+"""Reads the GDPR/HIPAA/PIPL rulebook files, splits them into chunks, embeds them via
 Voyage AI's hosted embedding API, and stores everything in a local Chroma vector
 database so the assistant can later search for the rule that best matches a question.
 
@@ -18,6 +18,9 @@ from voyage_client import embed_texts
 RULEBOOKS = {
     "GDPR": Path("data/rulebooks/gdpr"),
     "HIPAA": Path("data/rulebooks/hipaa"),
+    # China's Personal Information Protection Law. Not in git - download it
+    # first with scripts/fetch_pipl.py (see data/rulebooks/pipl/README.md).
+    "PIPL": Path("data/rulebooks/pipl"),
 }
 CHROMA_DIR = "./chroma_db"
 COLLECTION_NAME = "compliance_rules"
@@ -116,6 +119,11 @@ def main():
     print("Step 1/3: Reading rulebook files and splitting them into chunks...")
     all_records: list[dict] = []
     for law, folder in RULEBOOKS.items():
+        if not folder.exists():
+            # Lets the project still run for anyone who hasn't downloaded a
+            # rulebook yet (e.g. PIPL), instead of crashing.
+            print(f"  {law}: folder {folder} not found - skipping this law")
+            continue
         all_records.extend(build_records_for_law(folder, law))
     print(f"Total chunks to store: {len(all_records)}\n")
 
